@@ -1,5 +1,7 @@
 import socket
 import sys
+import threading
+import time
 
 COMMON_PORTS = {
     21: "FTP",
@@ -15,13 +17,21 @@ COMMON_PORTS = {
     8080: "HTTP-Alt"
 }
 
-def scan_port(host, port):
+open_ports = []
+lock = threading.Lock()
+
+
+def scan_port(host, port, service):
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(1)
 
         result = sock.connect_ex((host, port))
         sock.close()
+
+	if result == 0:
+	    with lock:
+		open_ports.append((port, service))
 
         return result == 0
 
@@ -37,14 +47,32 @@ def main():
         sys.exit(1)
 
     host = sys.argv[1]
+    threads = []
 
-    print(f"Scanning {host}...\n")
+    print("=" * 40)
+    print("Mini Port Scanner")
+    print("=" * 40)
+    print(f"Scanning {host}\n")
+
+    start_time = time.time()
 
     for port, service in COMMON_PORTS.items():
-        if scan_port(host, port):
-            print(f"[OPEN] Port {port} ({service})")
+        thread = threading.Thread(target=scan_port, args=(host, port, service))
+	threads.append(thread)
+	thread.start()
 
-    print("\nScan complete.")
+    for thread in threads:
+	thread.join()
+
+    if open_ports:
+	for port, service in sorted(open_ports):
+		print(f"[OPEN] Port {port:<5} {service}")
+
+    else:
+	print("No open common ports found.")
+
+    end_time = time.time()
+    print(f"\nScan completed in {end_time - start_time:.2f seconds.")
 
 
 if __name__ == "__main__":
